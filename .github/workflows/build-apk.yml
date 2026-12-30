@@ -1,0 +1,55 @@
+name: Build NAFETH APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main", "master" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unpack ZIP if present
+        run: |
+          ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1 || true)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Found zip: $ZIP_FILE"
+            mkdir -p unpacked_project
+            unzip -q "$ZIP_FILE" -d unpacked_project
+            if [ -f "unpacked_project/gradlew" ]; then
+              echo "PROJECT_DIR=unpacked_project" >> "$GITHUB_ENV"
+            else
+              SUB_DIR=$(find unpacked_project -maxdepth 2 -name "gradlew" -exec dirname {} \; | head -n 1 || true)
+              if [ -n "$SUB_DIR" ]; then
+                echo "PROJECT_DIR=$SUB_DIR" >> "$GITHUB_ENV"
+              else
+                echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+              fi
+            fi
+          else
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Build Debug APK
+        run: |
+          cd "${PROJECT_DIR}"
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nafeth-debug-apk
+          path: "**/build/outputs/apk/debug/*.apk"
+          if-no-files-found: error
